@@ -133,3 +133,18 @@ test('app.js has valid JS syntax and idempotent interactive state transitions', 
   assert.equal(state.relightCandle(), false);
   assert.equal(state.blowCandle(), true);
 });
+
+test('app.js exports an audible Happy Birthday music-box sequence', async () => {
+  const jsPath = path.join(root, 'app.js');
+  const mod = await import(`file://${jsPath.replace(/\\/g, '/')}?v=${Date.now() + 1}`);
+  assert.ok(Array.isArray(mod.MUSIC_BOX_SEQUENCE), 'app.js must export MUSIC_BOX_SEQUENCE');
+  assert.ok(mod.MUSIC_BOX_SEQUENCE.length >= 24, 'Happy Birthday sequence should have at least 24 notes');
+  for (const note of mod.MUSIC_BOX_SEQUENCE) {
+    assert.ok(typeof note.beats === 'number' && note.beats > 0, 'Each note must have positive beats');
+    if (note.freq !== null) {
+      assert.ok(typeof note.freq === 'number' && note.freq >= 200 && note.freq <= 1600, 'Note frequency in audible range');
+    }
+  }
+  const src = fs.readFileSync(jsPath, 'utf8');
+  assert.doesNotMatch(src, /volume\s*=\s*0\.032/, 'Old near-silent 0.032 volume must be replaced');
+});

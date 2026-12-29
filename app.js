@@ -257,67 +257,116 @@ function initConfettiEngine(canvas) {
   return { burstAt, grandCelebration };
 }
 
+// Gentle music-box arrangement of "Happy Birthday" in F major
+export const MUSIC_BOX_SEQUENCE = [
+  // Phrase 1: С днём рож-де-ни-я те-бя
+  { freq: 523.25, beats: 0.72, chord: null },
+  { freq: 523.25, beats: 0.28, chord: null },
+  { freq: 587.33, beats: 1.0, chord: [174.61, 220.0, 261.63] },
+  { freq: 523.25, beats: 1.0, chord: null },
+  { freq: 698.46, beats: 1.0, chord: [174.61, 261.63, 349.23] },
+  { freq: 659.25, beats: 2.0, chord: [196.0, 261.63, 329.63] },
+
+  // Phrase 2: С днём рож-де-ни-я те-бя
+  { freq: 523.25, beats: 0.72, chord: null },
+  { freq: 523.25, beats: 0.28, chord: null },
+  { freq: 587.33, beats: 1.0, chord: [196.0, 261.63, 329.63] },
+  { freq: 523.25, beats: 1.0, chord: null },
+  { freq: 783.99, beats: 1.0, chord: [196.0, 293.66, 392.0] },
+  { freq: 698.46, beats: 2.0, chord: [174.61, 220.0, 261.63] },
+
+  // Phrase 3: С днём рож-де-ни-я, Ни-ку-ся
+  { freq: 523.25, beats: 0.72, chord: null },
+  { freq: 523.25, beats: 0.28, chord: null },
+  { freq: 1046.5, beats: 1.0, chord: [174.61, 261.63, 349.23] },
+  { freq: 880.0, beats: 1.0, chord: null },
+  { freq: 698.46, beats: 1.0, chord: [233.08, 293.66, 349.23] },
+  { freq: 659.25, beats: 1.0, chord: null },
+  { freq: 587.33, beats: 2.0, chord: [233.08, 293.66, 349.23] },
+
+  // Phrase 4: С днём рож-де-ни-я те-бя
+  { freq: 932.33, beats: 0.72, chord: null },
+  { freq: 932.33, beats: 0.28, chord: null },
+  { freq: 880.0, beats: 1.0, chord: [174.61, 261.63, 349.23] },
+  { freq: 698.46, beats: 1.0, chord: null },
+  { freq: 783.99, beats: 1.0, chord: [196.0, 261.63, 329.63] },
+  { freq: 698.46, beats: 2.6, chord: [174.61, 220.0, 261.63, 349.23] },
+
+  // Soft breath before looping
+  { freq: null, beats: 1.6, chord: null },
+];
+
 function initMusicBox(toggleBtn) {
   let audioCtx = null;
+  let masterOut = null;
   let playing = false;
   let timerId = null;
   let step = 0;
 
-  // Gentle cozy winter music-box notes (Hz)
-  const melody = [
-    523.25, 659.25, 783.99, 659.25,
-    587.33, 698.46, 880.0, 698.46,
-    523.25, 659.25, 783.99, 1046.5,
-    987.77, 783.99, 659.25, 587.33,
-  ];
+  const BEAT_MS = 540;
 
   function ensureContext() {
-    if (audioCtx) return audioCtx;
+    if (audioCtx && masterOut) return audioCtx;
     const Ctor = window.AudioContext || window.webkitAudioContext;
     if (!Ctor) return null;
     try {
       audioCtx = new Ctor();
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 3000;
+      filter.Q.value = 0.7;
+
+      masterOut = audioCtx.createGain();
+      masterOut.gain.value = 0.85;
+
+      masterOut.connect(filter);
+      filter.connect(audioCtx.destination);
       return audioCtx;
     } catch {
       return null;
     }
   }
 
-  function playNote(freq, volume = 0.032, duration = 1.15) {
+  function playNote(freq, volume = 0.18, duration = 1.45) {
     const ctx = ensureContext();
-    if (!ctx) return;
+    if (!ctx || !masterOut) return;
     try {
-      if (ctx.state === 'suspended') {
-        ctx.resume().catch(() => {});
-      }
       const now = ctx.currentTime;
       const osc = ctx.createOscillator();
-      const overtone = ctx.createOscillator();
+      const bell = ctx.createOscillator();
       const gain = ctx.createGain();
+      const bellGain = ctx.createGain();
 
-      osc.type = 'sine';
+      osc.type = 'triangle';
       osc.frequency.setValueAtTime(freq, now);
-      overtone.type = 'triangle';
-      overtone.frequency.setValueAtTime(freq * 2, now);
 
-      const overtoneGain = ctx.createGain();
-      overtoneGain.gain.setValueAtTime(0.18, now);
+      bell.type = 'sine';
+      bell.frequency.setValueAtTime(freq * 2, now);
+      bellGain.gain.setValueAtTime(0.26, now);
 
       gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.exponentialRampToValueAtTime(volume, now + 0.025);
+      gain.gain.linearRampToValueAtTime(volume, now + 0.018);
+      gain.gain.exponentialRampToValueAtTime(volume * 0.32, now + 0.28);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
 
       osc.connect(gain);
-      overtone.connect(overtoneGain);
-      overtoneGain.connect(gain);
-      gain.connect(ctx.destination);
+      bell.connect(bellGain);
+      bellGain.connect(gain);
+      gain.connect(masterOut);
 
       osc.start(now);
-      overtone.start(now);
-      osc.stop(now + duration + 0.04);
-      overtone.stop(now + duration + 0.04);
+      bell.start(now);
+      osc.stop(now + duration + 0.05);
+      bell.stop(now + duration + 0.05);
     } catch {
       // Ignore audio failures gracefully
+    }
+  }
+
+  function playChord(freqs, duration = 1.8) {
+    if (!freqs) return;
+    for (const f of freqs) {
+      playNote(f, 0.048, duration);
     }
   }
 
@@ -330,30 +379,51 @@ function initMusicBox(toggleBtn) {
     }
   }
 
+  function scheduleNext() {
+    if (!playing) return;
+    if (document.hidden) {
+      timerId = window.setTimeout(scheduleNext, 500);
+      return;
+    }
+
+    const item = MUSIC_BOX_SEQUENCE[step % MUSIC_BOX_SEQUENCE.length];
+    step += 1;
+
+    if (item.freq) {
+      const noteSec = Math.max(0.85, (item.beats * BEAT_MS) / 1000 + 0.55);
+      playNote(item.freq, 0.18, noteSec);
+    }
+    if (item.chord) {
+      playChord(item.chord, 1.9);
+    }
+
+    timerId = window.setTimeout(scheduleNext, Math.round(item.beats * BEAT_MS));
+  }
+
   function start() {
     if (playing) return;
     const ctx = ensureContext();
     if (!ctx) return;
-    if (ctx.state === 'suspended') {
-      ctx.resume().catch(() => {});
-    }
+
     playing = true;
     updateButton();
 
-    const tick = () => {
-      if (!playing || document.hidden) return;
-      playNote(melody[step % melody.length]);
-      step += 1;
+    const begin = () => {
+      if (!playing) return;
+      scheduleNext();
     };
 
-    tick();
-    timerId = window.setInterval(tick, 680);
+    if (ctx.state === 'suspended') {
+      ctx.resume().then(begin).catch(begin);
+    } else {
+      begin();
+    }
   }
 
   function stop() {
     playing = false;
     if (timerId !== null) {
-      window.clearInterval(timerId);
+      window.clearTimeout(timerId);
       timerId = null;
     }
     updateButton();
@@ -361,7 +431,7 @@ function initMusicBox(toggleBtn) {
 
   function chime(freq = 880) {
     if (!playing) return;
-    playNote(freq, 0.04, 0.65);
+    playNote(freq, 0.14, 0.75);
   }
 
   if (toggleBtn) {
